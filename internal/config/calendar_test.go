@@ -1,6 +1,9 @@
 package config_test
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -331,6 +334,53 @@ func TestCalendar_BadCampaigns_AreErrors(t *testing.T) {
 
 	for name, text := range entries {
 		if _, err := loadCalendar(t, text); err == nil {
+			t.Errorf("%s: Load() error = nil", name)
+		}
+	}
+}
+
+// loadNews loads a configuration whose calendar file holds text, beside a color JPEG named
+// picture.jpg and a text file named notes.txt.
+func loadNews(t *testing.T, text string) (config.Server, error) {
+	t.Helper()
+	dir := t.TempDir()
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"picture.jpg":   picture.String(),
+		"notes.txt":     "not a picture",
+		"calendar.yaml": text,
+		"l4ds.yaml":     "server:\n  calendar: calendar.yaml\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loaded, err := config.Load(filepath.Join(dir, "l4ds.yaml"))
+	return loaded.Server, err
+}
+
+func TestCalendar_News_ReadsThePicturesBesideTheCalendar(t *testing.T) {
+	got, err := loadNews(t, "news:\n  - {picture: picture.jpg, when: {start: 2027-04-01, end: 2027-04-07}}\n")
+
+	if err != nil || len(got.News) != 1 || filepath.Base(got.News[0].Path) != "picture.jpg" || !filepath.IsAbs(got.News[0].Path) ||
+		got.News[0].When.Start.Hour() != 8 {
+		t.Fatalf("Load() = %+v, %v", got.News, err)
+	}
+}
+
+func TestCalendar_BadNews_AreErrors(t *testing.T) {
+	entries := map[string]string{
+		"no when":       "news:\n  - {picture: picture.jpg}\n",
+		"not a picture": "news:\n  - {picture: notes.txt, when: {start: 2027-04-01, end: 2027-04-07}}\n",
+		"missing file":  "news:\n  - {picture: missing.jpg, when: {start: 2027-04-01, end: 2027-04-07}}\n",
+	}
+
+	for name, text := range entries {
+		if _, err := loadNews(t, text); err == nil {
 			t.Errorf("%s: Load() error = nil", name)
 		}
 	}

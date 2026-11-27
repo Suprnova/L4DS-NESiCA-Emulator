@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/calendar"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/game"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/store"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/zet"
 )
@@ -36,6 +38,15 @@ type Calendar struct {
 	LoginLadders []LoginLadder   `yaml:"login_ladders"`
 	Returning    []ReturningPack `yaml:"returning"`
 	PlayLadders  []PlayLadder    `yaml:"play_ladders"`
+	News         []NewsPicture   `yaml:"news"`
+}
+
+// NewsPicture is a picture the loading screen of the game's attract loop shows while its When is
+// open.
+type NewsPicture struct {
+	// Picture is the JPEG's path, relative to the calendar file's folder.
+	Picture string `yaml:"picture"`
+	When    When   `yaml:"when"`
 }
 
 // DailyGift is a gift every card gets once a service day, at its first login of the day while
@@ -326,6 +337,29 @@ func (c Calendar) MaintenanceSchedule() (maintenance.Schedule, error) {
 			return maintenance.Schedule{}, fmt.Errorf("maintenance window %d: %w", i+1, err)
 		}
 		schedule.Windows = append(schedule.Windows, span)
+	}
+	return schedule, nil
+}
+
+// NewsSchedule returns the news pictures, read from their files relative to dir, the calendar
+// file's folder, or the first one the calendar gets wrong: a picture without a when, or one the
+// game could not show.
+func (c Calendar) NewsSchedule(dir string) (news.Schedule, error) {
+	var schedule news.Schedule
+	for i, entry := range c.News {
+		when, err := required(entry.When)
+		if err != nil {
+			return nil, fmt.Errorf("news picture %d: %w", i+1, err)
+		}
+		path := entry.Picture
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		picture, err := news.Load(path, when)
+		if err != nil {
+			return nil, fmt.Errorf("news picture %d: %w", i+1, err)
+		}
+		schedule = append(schedule, picture)
 	}
 	return schedule, nil
 }

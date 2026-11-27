@@ -16,6 +16,7 @@ import (
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/hotkey"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/zet"
 )
 
@@ -35,9 +36,10 @@ type Server struct {
 	// Calendar is the calendar file's path, relative to the configuration file's folder; left out,
 	// nothing is scheduled.
 	Calendar string `yaml:"calendar"`
-	// Schedule and Maintenance are what the calendar file schedules, read by [Load].
+	// Schedule, Maintenance, and News are what the calendar file schedules, read by [Load].
 	Schedule    zet.Schedule         `yaml:"-"`
 	Maintenance maintenance.Schedule `yaml:"-"`
+	News        news.Schedule        `yaml:"-"`
 }
 
 // Store is a store the server serves, as its cabinets report it to the game.
@@ -189,6 +191,9 @@ func (s *Server) readCalendar(dir string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if s.Maintenance, err = c.MaintenanceSchedule(); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if s.News, err = c.NewsSchedule(filepath.Dir(path)); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil

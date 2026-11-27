@@ -192,3 +192,13 @@ daily_gifts:
 #   windows:
 #     - when: {start: "2026-01-01T06:00:00+09:00", end: "2026-01-01T08:00:00+09:00", every: 1d}
 #     - when: {start: "2027-01-01T00:00:00+09:00", end: "2027-01-01T09:15:00+09:00"}
+
+# News pictures for the loading screen of the attract loop's ranking. While a picture is open, the
+# screen shows it, taking turns with the other open pictures; with none open, it shows its usual
+# layout. picture is a JPEG, relative to this file's folder; grayscale and CMYK JPEGs are refused.
+# The game draws it at its own size from the screen's top-left corner, so make it at the game's
+# resolution (1920x1080 on the cabinets). Each shim fetches the pictures into its news_dir. A game
+# asks for the pictures only when it connects, and gets those open by the next 08:00:
+# news:
+#   - picture: news/spring.jpg
+#     when: {start: 2027-04-01, end: 2027-04-21}
