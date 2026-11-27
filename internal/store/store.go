@@ -168,6 +168,12 @@ var migrations = []string{
 		reserved_at INTEGER NOT NULL,
 		reissued_at INTEGER
 	)`,
+	`CREATE TABLE play_sessions (
+		player_id  INTEGER PRIMARY KEY REFERENCES players (id),
+		shim       TEXT    NOT NULL,
+		holder     TEXT    NOT NULL,
+		renewed_at INTEGER NOT NULL
+	)`,
 }
 
 // settingsColumns lists the columns holding a player's [Settings], in field order.
