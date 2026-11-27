@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"testing"
+	"time"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
 )
@@ -81,5 +82,28 @@ func TestMaintenanceWarningEncode_NotSoon_ClearsTheWarning(t *testing.T) {
 
 	if !bytes.Equal(got, make([]byte, 20)) {
 		t.Fatalf("Encode() = %v, want 20 zero bytes", got)
+	}
+}
+
+func TestEncodeEventList_OneEvent_IsSizeThenRecord(t *testing.T) {
+	event := wire.EventData{Start: time.Unix(1700000000, 0), End: time.Unix(1700003600, 0), Name: `C:\news\a.jpg`}
+
+	got := wire.EncodeEventList([]wire.EventData{event})
+
+	want := make([]byte, 4+0x840)
+	binary.LittleEndian.PutUint32(want, 0x840)
+	binary.LittleEndian.PutUint64(want[4+0x8:], 1700000000)
+	binary.LittleEndian.PutUint64(want[4+0x10:], 1700003600)
+	copy(want[4+0x18:], `C:\news\a.jpg`)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("EncodeEventList() = % X", got[:4+0x30])
+	}
+}
+
+func TestEncodeEventList_NoEvents_IsZeroSize(t *testing.T) {
+	got := wire.EncodeEventList(nil)
+
+	if !bytes.Equal(got, make([]byte, 4)) {
+		t.Fatalf("EncodeEventList() = %v, want 4 zero bytes", got)
 	}
 }

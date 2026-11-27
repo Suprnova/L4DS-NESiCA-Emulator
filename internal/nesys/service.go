@@ -21,6 +21,10 @@ type Config struct {
 	Public         wire.PublicAddress
 	ServiceVersion string
 
+	// Events are the pictures the game's attract-loop loading screen may show; none leaves it
+	// without one.
+	Events []wire.EventData
+
 	// Backend answers the tunnelled HTTP requests, the card commands, and the rankings. Without
 	// one, every tunnelled request fails with an error code, card commands go unanswered, and
 	// every ranking is empty.
@@ -137,7 +141,7 @@ func respond(config Config, request wire.Frame) []wire.Frame {
 	case wire.GlobalAddress:
 		return []wire.Frame{{Command: wire.GlobalAddressReply, Payload: config.Public.Encode()}}
 	case wire.RowEventDataList:
-		return []wire.Frame{{Command: wire.RowEventDataReply, Payload: wire.EmptyEventList()}}
+		return []wire.Frame{{Command: wire.RowEventDataReply, Payload: wire.EncodeEventList(config.Events)}}
 	case wire.HTTPPost:
 		return tunnel(config.Backend, request.Payload)
 	case wire.GameStart, wire.GameEnd, wire.GameContinue:

@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/binary"
 	"strconv"
+	"time"
 )
 
 const (
@@ -137,7 +138,30 @@ func EncodeServiceVersion(version string) []byte {
 	return buf
 }
 
-// EmptyEventList is the payload of a RowEventDataReply that contains no events.
-func EmptyEventList() []byte {
-	return make([]byte, 4)
+// eventDataSize is the size of a RowEventDataReply record.
+const eventDataSize = 0x840
+
+// EventData is a record of the RowEventDataReply list: a picture the game's attract-loop loading
+// screen may show from Start to End, inclusive (engine 0x10202e50). Name is the picture's
+// absolute file path: the game reads it with an empty path ID, which matches no search path, and
+// decodes it as a JPEG drawn at its own size from the screen's top-left corner (GameUI 0x10138ee0).
+type EventData struct {
+	Start, End time.Time
+	Name       string
+}
+
+// EncodeEventList returns the payload of a RowEventDataReply listing events: the records' size
+// in bytes as a u32, then a record each, with the start and end as 64-bit Unix times at +0x8 and
+// +0x10 and the name at +0x18; bytes 0 to 7 are unknown and sent as 0. The library counts the
+// records by that size (engine 0x103775b0, case 0x128), so no events is a size of 0.
+func EncodeEventList(events []EventData) []byte {
+	buf := binary.LittleEndian.AppendUint32(nil, uint32(len(events)*eventDataSize))
+	for _, event := range events {
+		record := make([]byte, eventDataSize)
+		binary.LittleEndian.PutUint64(record[0x8:], uint64(event.Start.Unix()))
+		binary.LittleEndian.PutUint64(record[0x10:], uint64(event.End.Unix()))
+		putString(record[0x18:], event.Name)
+		buf = append(buf, record...)
+	}
+	return buf
 }
