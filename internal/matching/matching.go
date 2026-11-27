@@ -779,6 +779,7 @@ func (m *Master) Serve(conn net.PacketConn) {
 
 		query, ok := ParseQuery(buffer[:n])
 		if !ok {
+			slog.Warn("unanswered request", "kind", "matching datagram", "from", from.String(), "bytes", n, "hex", fmt.Sprintf("%x", buffer[:min(n, 64)]))
 			continue
 		}
 		slog.Info("matching query", "from", from.String(), "type", string(query.Type), "fields", query.Fields)
