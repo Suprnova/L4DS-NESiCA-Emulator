@@ -78,6 +78,15 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /select", stub("matching room choice: player_id, room_id"))
 	mux.HandleFunc("POST /leave", s.leaveRoom)
 	mux.HandleFunc("POST /equip", s.equip)
+	mux.HandleFunc("POST /news", stubWith("news items", "0"))
+	mux.HandleFunc("POST /campaign", stubWith("rate campaigns", "0"))
+	mux.HandleFunc("POST /kinku", stub("the server's NG words"))
+	mux.HandleFunc("POST /friendinvite", stubWith("friend invite campaign", "0"))
+	mux.HandleFunc("POST /mode_select", stub("mode select log: player_id, svp"))
+	mux.HandleFunc("POST /equipment/chara", stub("avatar list request: chara_id"))
+	mux.HandleFunc("POST /default/chara", stub("default avatar request: chara_id"))
+	mux.HandleFunc("POST /tenpo2tenpo", stub("store transfer: tenpo_id, to_tenpo_id"))
+	mux.HandleFunc("POST /settingfile", stub("settings file text"))
 	mux.HandleFunc("/", unanswered)
 	return logRequests(mux)
 }
@@ -87,10 +96,17 @@ const successHeader = "1\n1\n0\n"
 
 // stub answers with a bare success header where the official server did more, and logs what
 // the request carried or the reply lacks, so the gap shows while playing.
-func stub(ignored string) http.HandlerFunc {
+func stub(ignored string) http.HandlerFunc { return stubWith(ignored) }
+
+// stubWith is stub with lines after the header, such as a list's count of 0.
+func stubWith(ignored string, lines ...string) http.HandlerFunc {
+	body := successHeader
+	if len(lines) > 0 {
+		body += strings.Join(lines, "\n") + "\n"
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		slog.Info("stub reply", "path", r.URL.Path, "ignored", ignored)
-		w.Write([]byte(successHeader))
+		w.Write([]byte(body))
 	}
 }
 

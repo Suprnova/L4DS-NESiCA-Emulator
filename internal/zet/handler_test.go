@@ -219,9 +219,30 @@ func TestHandler_Result_Guest_IsAcknowledged(t *testing.T) {
 	}
 }
 
+func TestHandler_StartupLists_AreEmpty(t *testing.T) {
+	for path, want := range map[string]string{
+		"/news":         "1\n1\n0\n0\n",
+		"/campaign":     "1\n1\n0\n0\n",
+		"/kinku":        "1\n1\n0\n",
+		"/friendinvite": "1\n1\n0\n0\n",
+	} {
+		if got := post(t, path, "t"); got != want {
+			t.Errorf("%s body = %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestHandler_UnsentRequests_AreAcknowledged(t *testing.T) {
+	for _, path := range []string{"/mode_select", "/equipment/chara", "/default/chara", "/tenpo2tenpo", "/settingfile"} {
+		if got := post(t, path, "t"); got != "1\n1\n0\n" {
+			t.Errorf("%s body = %q", path, got)
+		}
+	}
+}
+
 func TestHandler_UnknownPath_IsNotFound(t *testing.T) {
 	server, _ := newServer(t)
-	request := httptest.NewRequest("POST", "http://lobby/news", strings.NewReader("t"))
+	request := httptest.NewRequest("POST", "http://lobby/unknown", strings.NewReader("t"))
 	recorder := httptest.NewRecorder()
 
 	server.Handler().ServeHTTP(recorder, request)
