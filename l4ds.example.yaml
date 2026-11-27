@@ -20,6 +20,11 @@ server:
   # file's folder. Left out, nothing is scheduled, and versus and the event modes stay unavailable.
   calendar: calendar.example.yaml
 
+  # Cards the server refuses: reading one shows "this card cannot be used", and its player, if it
+  # has one, keeps their data for when the ban is lifted. Card numbers are 16 digits, quoted.
+  # banned_cards:
+  #   - "7020392000000009"
+
 shim:
   # The server's address. l4ds-aio ignores it: its server runs in the same process.
   server: http://127.0.0.1:8080

@@ -36,6 +36,8 @@ type Server struct {
 	// Calendar is the calendar file's path, relative to the configuration file's folder; left out,
 	// nothing is scheduled.
 	Calendar string `yaml:"calendar"`
+	// BannedCards are the card numbers the server refuses.
+	BannedCards []string `yaml:"banned_cards"`
 	// Schedule, Maintenance, and News are what the calendar file schedules, read by [Load].
 	Schedule    zet.Schedule         `yaml:"-"`
 	Maintenance maintenance.Schedule `yaml:"-"`
@@ -153,7 +155,7 @@ func (s *Shim) resolve() error {
 			return fmt.Errorf("shim.cards: card %s has no key", card.Card)
 		case keys[card.Key]:
 			return fmt.Errorf("shim.cards: key %s is given twice", card.Key)
-		case len(card.Card) != 16 || strings.Trim(card.Card, "0123456789") != "":
+		case !isCardNumber(card.Card):
 			return fmt.Errorf("shim.cards: card %q is not 16 digits", card.Card)
 		case card.Netcon <= 0 || card.Netcon > 65535:
 			return fmt.Errorf("shim.cards: card %s needs a netcon port, its own or shim.netcon", card.Card)
@@ -163,9 +165,19 @@ func (s *Shim) resolve() error {
 	return nil
 }
 
-// check reports the first problem with the server section: no stores, a store id listed twice, or
-// a store without a prefecture.
+// isCardNumber reports whether text is a card number: 16 digits.
+func isCardNumber(text string) bool {
+	return len(text) == 16 && strings.Trim(text, "0123456789") == ""
+}
+
+// check reports the first problem with the server section: no stores, a store id listed twice, a
+// store without a prefecture, or a banned card that is not a card number.
 func (s Server) check() error {
+	for _, card := range s.BannedCards {
+		if !isCardNumber(card) {
+			return fmt.Errorf("server.banned_cards: %q is not 16 digits", card)
+		}
+	}
 	if len(s.Stores) == 0 {
 		return errors.New("server.stores must list at least one store")
 	}

@@ -15,11 +15,23 @@ import (
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
 )
 
+// Card results the game reads from a card reply's result line besides 1 (client.dll 0x1027ab60),
+// each raising a card error on the card screen (GameUI 0x1004c540).
+const (
+	// cardResultBanned shows "this card cannot be used" (MODESELECT_CARDCERTIFICATION_ERRORBAN).
+	cardResultBanned = 106
+)
+
 // Select answers a card lookup with the profile of the player registered to the card, with what
 // they wear and carry: the avatar items, skill items, title, and weapons set in their slots. An
-// unregistered card gets the card server's unregistered status and no profile. changed_equipment
-// is 0, so the game reads no latest equipment set.
+// unregistered card gets the card server's unregistered status and no profile, and a banned card
+// the banned result, whether it has a player or not. changed_equipment is 0, so the game reads no
+// latest equipment set.
 func (s *Server) Select(cardID string) (wire.CardReply, error) {
+	if s.banned[cardID] {
+		slog.Info("banned card refused", "card", cardID)
+		return wire.CardReply{Status: 1, Body: lineBody([]any{cardResultBanned, 1, cardID})}, nil
+	}
 	player, err := s.store.PlayerByCard(cardID)
 	if errors.Is(err, store.ErrNotRegistered) {
 		return wire.CardReply{Status: wire.CardStatusUnregistered, Body: "0\n1\n" + cardID + "\n"}, nil

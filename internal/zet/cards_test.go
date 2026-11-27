@@ -234,3 +234,19 @@ func TestServer_Select_ReportsTheLevelFromExperience(t *testing.T) {
 		t.Fatalf("level line = %q, want 2", level)
 	}
 }
+
+func TestServer_Select_BannedCard_HasTheBannedResultEvenWithAPlayer(t *testing.T) {
+	s, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	s.Register("7020392000000001", "Survivor", 1, 1)
+	server := zet.NewServer(s, zet.Catalog{BannedCards: []string{"7020392000000001"}})
+
+	reply, err := server.Select("7020392000000001")
+
+	if err != nil || reply.Status != 1 || reply.Body != "106\n1\n7020392000000001\n" {
+		t.Fatalf("Select() = %+v, %v", reply, err)
+	}
+}

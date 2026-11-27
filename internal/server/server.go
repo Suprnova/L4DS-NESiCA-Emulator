@@ -96,6 +96,7 @@ func Start(ctx context.Context, options Options) (*Server, error) {
 		Schedule:      schedule,
 		StoreName:     storeName,
 		Leave:         rooms.Leave,
+		BannedCards:   options.Config.BannedCards,
 	})
 
 	master, err := net.ListenPacket("udp", options.Master)

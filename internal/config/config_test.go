@@ -165,3 +165,19 @@ func TestLoad_BadCardKeys_AreErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_BannedCards_AreRead(t *testing.T) {
+	got, err := config.Load(writeConfig(t, "server:\n  banned_cards: [\"7020392000000009\"]\n"))
+
+	if err != nil || !slices.Equal(got.Server.BannedCards, []string{"7020392000000009"}) {
+		t.Fatalf("Load() = %+v, %v", got.Server.BannedCards, err)
+	}
+}
+
+func TestLoad_BannedCardNotACardNumber_IsAnError(t *testing.T) {
+	_, err := config.Load(writeConfig(t, "server:\n  banned_cards: [\"70203920\"]\n"))
+
+	if err == nil {
+		t.Fatal("Load() error = nil")
+	}
+}

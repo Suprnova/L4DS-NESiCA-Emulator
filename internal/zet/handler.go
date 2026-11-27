@@ -23,6 +23,7 @@ type Server struct {
 	schedule  Schedule
 	storeName func(storeID int64) string
 	leave     func(playerID int64, roomID uint32)
+	banned    map[string]bool
 	now       func() time.Time
 	handler   http.Handler
 }
@@ -44,11 +45,16 @@ type Catalog struct {
 	StoreName func(storeID int64) string
 	// Leave is told when a player leaves the matching room they were in; it may be nil.
 	Leave func(playerID int64, roomID uint32)
+	// BannedCards are the card numbers refused at every scan.
+	BannedCards []string
 }
 
 // NewServer returns a server that keeps its players in s and offers catalog.
 func NewServer(s *store.Store, catalog Catalog) *Server {
-	server := &Server{store: s, levels: catalog.Levels, stages: catalog.Stages, classes: catalog.VersusClasses, schedule: catalog.Schedule, storeName: catalog.StoreName, leave: catalog.Leave, now: time.Now}
+	server := &Server{store: s, levels: catalog.Levels, stages: catalog.Stages, classes: catalog.VersusClasses, schedule: catalog.Schedule, storeName: catalog.StoreName, leave: catalog.Leave, banned: map[string]bool{}, now: time.Now}
+	for _, card := range catalog.BannedCards {
+		server.banned[card] = true
+	}
 	if server.storeName == nil {
 		server.storeName = func(int64) string { return "" }
 	}
