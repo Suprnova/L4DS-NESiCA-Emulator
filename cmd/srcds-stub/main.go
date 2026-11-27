@@ -4,24 +4,29 @@
 // bin\dedicated.dll from a server tree and calls its DedicatedMain entry point with the arguments
 // it was given, so the arcade build runs as a dedicated server.
 //
-// It must be built as a 32-bit GUI program, like the real srcds.exe:
+// It must be built as a 32-bit console program:
 //
-//	GOOS=windows GOARCH=386 go build -ldflags=-H=windowsgui ./cmd/srcds-stub
+//	GOOS=windows GOARCH=386 go build ./cmd/srcds-stub
 //
-// With -console, dedicated.dll calls AllocConsole, which fails in a process that already has a
-// console. l4ds-tree builds it into each server tree.
+// With -console, dedicated.dll calls AllocConsole and exits when it fails, which it does in a
+// process that already has a console. The stub runs in the console its starter gives it instead,
+// such as the pool's pseudoconsole, which has no window, and turns dedicated.dll's AllocConsole and
+// FreeConsole into calls that do nothing, so the server keeps that console. l4ds-tree builds it
+// into each server tree.
 //
-// The tree is the L4DS_DIR environment variable. Setting L4DS_HIDE_CONSOLE hides the server's
-// console window.
+// The tree is the L4DS_DIR environment variable.
 package main
 
 import (
+	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func main() {
@@ -35,16 +40,21 @@ func main() {
 	}
 	os.Setenv("PATH", binDir+";"+os.Getenv("PATH"))
 
-	clearStdHandles()
-	if os.Getenv("L4DS_HIDE_CONSOLE") != "" {
-		go hideConsoleWhenCreated()
+	if err := useOwnConsole(); err != nil {
+		panic(err)
 	}
 
-	library, err := syscall.LoadLibrary(filepath.Join(binDir, "dedicated.dll"))
+	library, err := windows.LoadLibrary(filepath.Join(binDir, "dedicated.dll"))
 	if err != nil {
 		panic(err)
 	}
-	entry, err := syscall.GetProcAddress(library, "DedicatedMain")
+	succeed := syscall.NewCallback(func() uintptr { return 1 })
+	for _, name := range []string{"AllocConsole", "FreeConsole"} {
+		if err := replaceImport(uintptr(library), "kernel32.dll", name, succeed); err != nil {
+			panic(err)
+		}
+	}
+	entry, err := windows.GetProcAddress(library, "DedicatedMain")
 	if err != nil {
 		panic(err)
 	}
@@ -55,31 +65,84 @@ func main() {
 	syscall.SyscallN(entry, instance, 0, uintptr(unsafe.Pointer(commandLine)), showNormal)
 }
 
-// hideConsoleWhenCreated keeps the console window dedicated.dll creates with -console hidden.
-// AllocConsole ignores the show state the parent asked for, and the console host shows the
-// window after it exists, so it is hidden whenever it is visible.
-func hideConsoleWhenCreated() {
-	getConsoleWindow := syscall.NewLazyDLL("kernel32.dll").NewProc("GetConsoleWindow")
-	user32 := syscall.NewLazyDLL("user32.dll")
-	isWindowVisible, showWindow := user32.NewProc("IsWindowVisible"), user32.NewProc("ShowWindow")
-	const hide = 0
-	for {
-		if window, _, _ := getConsoleWindow.Call(); window != 0 {
-			if visible, _, _ := isWindowVisible.Call(window); visible != 0 {
-				showWindow.Call(window, hide)
+// useOwnConsole points the standard handles at the process's console. A parent such as Go's
+// os/exec passes NUL handles, and the engine's console reads input through the standard input
+// handle; with a NUL handle there, its first read fails with
+// "CTextConsoleWin32::GetLine: !GetNumberOfConsoleInputEvents".
+func useOwnConsole() error {
+	handles := []struct {
+		std    uint32
+		device string
+	}{
+		{windows.STD_INPUT_HANDLE, "CONIN$"},
+		{windows.STD_OUTPUT_HANDLE, "CONOUT$"},
+		{windows.STD_ERROR_HANDLE, "CONOUT$"},
+	}
+	for _, h := range handles {
+		name, _ := windows.UTF16PtrFromString(h.device)
+		handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+			windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+		if err != nil {
+			return fmt.Errorf("open %s: %w", h.device, err)
+		}
+		if err := windows.SetStdHandle(h.std, handle); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replaceImport points module's import of dll's function name at to, by rewriting the entry in
+// the module's import address table.
+func replaceImport(module uintptr, dll, name string, to uintptr) error {
+	lfanew := binary.LittleEndian.Uint32(read(module+0x3c, 4))
+	// The import directory is the second data directory of a PE32 optional header.
+	imports := module + uintptr(binary.LittleEndian.Uint32(read(module+uintptr(lfanew)+0x18+0x60+8, 4)))
+	for descriptor := imports; ; descriptor += 20 {
+		fields := read(descriptor, 20)
+		names, dllName, thunks := binary.LittleEndian.Uint32(fields), binary.LittleEndian.Uint32(fields[12:]), binary.LittleEndian.Uint32(fields[16:])
+		if dllName == 0 {
+			return fmt.Errorf("%s does not import %s", dll, name)
+		}
+		if !strings.EqualFold(readString(module+uintptr(dllName)), dll) {
+			continue
+		}
+		for i := uintptr(0); ; i += 4 {
+			thunk := binary.LittleEndian.Uint32(read(module+uintptr(names)+i, 4))
+			if thunk == 0 {
+				break
+			}
+			if thunk&0x80000000 == 0 && readString(module+uintptr(thunk)+2) == name {
+				return write(module+uintptr(thunks)+i, uint32(to))
 			}
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
-// clearStdHandles empties the standard handles a parent passed in, such as the NUL handles Go's
-// os/exec passes. AllocConsole only points empty standard handles at the console it creates,
-// and the engine's console reads input through the standard input handle; with a NUL handle
-// there, its first read fails with "CTextConsoleWin32::GetLine: !GetNumberOfConsoleInputEvents".
-func clearStdHandles() {
-	setStdHandle := syscall.NewLazyDLL("kernel32.dll").NewProc("SetStdHandle")
-	for _, handle := range []int32{syscall.STD_INPUT_HANDLE, syscall.STD_OUTPUT_HANDLE, syscall.STD_ERROR_HANDLE} {
-		setStdHandle.Call(uintptr(handle), 0)
+func read(address uintptr, n int) []byte {
+	buf := make([]byte, n)
+	if err := windows.ReadProcessMemory(windows.CurrentProcess(), address, &buf[0], uintptr(n), nil); err != nil {
+		panic(err)
 	}
+	return buf
+}
+
+func readString(address uintptr) string {
+	var b strings.Builder
+	for ; ; address++ {
+		c := read(address, 1)[0]
+		if c == 0 {
+			return b.String()
+		}
+		b.WriteByte(c)
+	}
+}
+
+func write(address uintptr, value uint32) error {
+	var old uint32
+	if err := windows.VirtualProtect(address, 4, windows.PAGE_READWRITE, &old); err != nil {
+		return err
+	}
+	defer windows.VirtualProtect(address, 4, old, &old)
+	return windows.WriteProcessMemory(windows.CurrentProcess(), address, (*byte)(unsafe.Pointer(&value)), 4, nil)
 }
