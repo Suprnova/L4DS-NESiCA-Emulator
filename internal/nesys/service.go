@@ -21,9 +21,9 @@ type Config struct {
 	Public         wire.PublicAddress
 	ServiceVersion string
 
-	// Events are the pictures the game's attract-loop loading screen may show; none leaves it
-	// without one.
-	Events []wire.EventData
+	// Pictures gives the news pictures the game's attract-loop loading screen shows. Without it,
+	// the screen shows none.
+	Pictures Pictures
 
 	// Backend answers the tunnelled HTTP requests, the card commands, and the rankings. Without
 	// one, every tunnelled request fails with an error code, card commands go unanswered, and
@@ -44,6 +44,13 @@ type Backend interface {
 	Post(url string, body []byte) (status int, reply []byte, err error)
 	Cards
 	Rankings
+}
+
+// Pictures gives the news pictures the game's attract-loop loading screen shows.
+type Pictures interface {
+	// News returns the pictures open from now until the next day turn, each named by its absolute
+	// path on the game's machine.
+	News() ([]wire.EventData, error)
 }
 
 // Rankings answers the game's ranking requests.
@@ -141,7 +148,7 @@ func respond(config Config, request wire.Frame) []wire.Frame {
 	case wire.GlobalAddress:
 		return []wire.Frame{{Command: wire.GlobalAddressReply, Payload: config.Public.Encode()}}
 	case wire.RowEventDataList:
-		return []wire.Frame{{Command: wire.RowEventDataReply, Payload: wire.EncodeEventList(config.Events)}}
+		return []wire.Frame{{Command: wire.RowEventDataReply, Payload: wire.EncodeEventList(pictures(config.Pictures))}}
 	case wire.HTTPPost:
 		return tunnel(config.Backend, request.Payload)
 	case wire.GameStart, wire.GameEnd, wire.GameContinue:
@@ -277,4 +284,16 @@ func reissueTest(cards Cards, payload []byte) []wire.Frame {
 		return nil
 	}
 	return []wire.Frame{{Command: wire.CardReissueTestReply, Payload: reply.Encode()}}
+}
+
+// pictures returns what source gives, or none when there is no source or it fails.
+func pictures(source Pictures) []wire.EventData {
+	if source == nil {
+		return nil
+	}
+	events, err := source.News()
+	if err != nil {
+		slog.Warn("news pictures unavailable", "error", err)
+	}
+	return events
 }

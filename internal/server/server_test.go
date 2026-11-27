@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/calendar"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/config"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/dedicated"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/server"
 )
 
@@ -63,5 +66,22 @@ func TestStart_ShimAddressUnusable_IsAnError(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("Start() error = nil")
+	}
+}
+
+func TestServer_News_NamesThePicturesByTheirPaths(t *testing.T) {
+	opts := options()
+	now := time.Now()
+	opts.Config.News = news.Schedule{{Path: `C:\news\a.jpg`, When: calendar.Span{Start: now.Add(-time.Hour), End: now.Add(time.Hour)}}}
+	s, err := server.Start(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+
+	events, err := s.News()
+
+	if err != nil || len(events) != 1 || events[0].Name != `C:\news\a.jpg` {
+		t.Fatalf("News() = %+v, %v", events, err)
 	}
 }

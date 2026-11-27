@@ -64,6 +64,10 @@ type Shim struct {
 	Netcon int `yaml:"netcon"`
 	// Cards are keys that put a card on a game's card reader, for machines without one.
 	Cards []CardKey `yaml:"cards"`
+	// NewsDir is the folder the shim keeps the server's news pictures in, which the game reads
+	// them from: relative to the configuration file's folder (the working folder without one),
+	// and all ASCII.
+	NewsDir string `yaml:"news_dir"`
 }
 
 // CardKey is a key that puts a card on the card reader of a game on this machine, through the
@@ -78,7 +82,8 @@ type CardKey struct {
 
 // Default is the configuration without a file: a server on port 8080 serving store 1, the
 // emulator's store in Tokyo, with no schedule, so versus and the events stay unavailable; and a
-// shim in store 1 that reaches that server on the same machine with the development server key.
+// shim in store 1 that reaches that server on the same machine with the development server key,
+// keeping news pictures in a news folder.
 func Default() Config {
 	return Config{
 		Server: Server{
@@ -89,6 +94,7 @@ func Default() Config {
 			Server:    "http://127.0.0.1:8080",
 			Store:     1,
 			ServerKey: "dev.game.zet.square-enix.co.jp",
+			NewsDir:   "news",
 		},
 	}
 }
@@ -126,6 +132,9 @@ func Load(path string) (Config, error) {
 	}
 	if err := config.Shim.resolve(); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if !filepath.IsAbs(config.Shim.NewsDir) {
+		config.Shim.NewsDir = filepath.Join(filepath.Dir(path), config.Shim.NewsDir)
 	}
 	return config, nil
 }

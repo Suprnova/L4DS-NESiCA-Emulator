@@ -4,7 +4,8 @@
 // game's NESYS pipe and sends the game's card, ranking, and game server requests to an
 // l4ds-server. While the server cannot be reached, the game is told it is offline; a server that
 // does not list the cabinet's store gets the game told the store is unregistered. The server's
-// maintenance windows reach the game as a warning, then maintenance.
+// maintenance windows reach the game as a warning, then maintenance. The server's news pictures
+// are fetched into the shim's news folder, from which the game reads them.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/config"
@@ -55,7 +57,17 @@ func run() error {
 	go link.Run(ctx, shim.CheckInterval)
 	go shim.RunCardKeys(ctx, settings.Shim.Cards)
 
+	newsDir, err := filepath.Abs(settings.Shim.NewsDir)
+	if err != nil {
+		return err
+	}
+	pictures, err := shim.NewPictures(client, newsDir)
+	if err != nil {
+		return err
+	}
+
 	service := shim.Service(wire.StoreInfo{}, settings.Shim.ServerKey, client)
 	service.Status = link.Status()
+	service.Pictures = pictures
 	return shim.Run(ctx, *path, service)
 }

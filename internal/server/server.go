@@ -18,8 +18,10 @@ import (
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/game"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/matching"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/remote"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/store"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/zet"
 )
 
@@ -61,6 +63,7 @@ type Server struct {
 	players     *store.Store
 	stores      []config.Store
 	maintenance maintenance.Schedule
+	news        news.Schedule
 	closers     []func() error
 	poolDone    chan struct{}
 }
@@ -77,7 +80,7 @@ func Start(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{players: players, stores: options.Config.Stores, maintenance: options.Config.Maintenance, closers: []func() error{players.Close}}
+	s := &Server{players: players, stores: options.Config.Stores, maintenance: options.Config.Maintenance, news: options.Config.News, closers: []func() error{players.Close}}
 
 	storeName := storeNames(options.Config.Stores)
 	rooms := matching.NewMaster(matching.Config{
@@ -119,7 +122,7 @@ func Start(ctx context.Context, options Options) (*Server, error) {
 			s.Close()
 			return nil, fmt.Errorf("shim endpoint on %s: %w", options.Config.Listen, err)
 		}
-		shims := &http.Server{Handler: remote.Handler(s.Backend, remoteStores(options.Config.Stores), s.Maintenance)}
+		shims := &http.Server{Handler: remote.Handler(s.Backend, remoteStores(options.Config.Stores), s.Maintenance, options.Config.News)}
 		s.closers = append(s.closers, shims.Close)
 		go shims.Serve(listener)
 		slog.Info("serving shims", "address", options.Config.Listen)
@@ -143,6 +146,16 @@ func (s *Server) Maintenance() maintenance.Status { return s.maintenance.At(time
 // Hello returns the server's maintenance status, as a shim's link asks for it; a server in the
 // same process always answers.
 func (s *Server) Hello() (maintenance.Status, error) { return s.Maintenance(), nil }
+
+// News returns the news pictures open from now until the next day turn, each named by its path
+// on the server's machine, for a game on that machine.
+func (s *Server) News() ([]wire.EventData, error) {
+	var events []wire.EventData
+	for _, showing := range s.news.Showings(time.Now()) {
+		events = append(events, wire.EventData{Start: showing.Start, End: showing.End, Name: showing.Picture.Path})
+	}
+	return events, nil
+}
 
 // Store returns the store listed under id, or remote.ErrUnknownStore.
 func (s *Server) Store(id uint32) (remote.Store, error) {

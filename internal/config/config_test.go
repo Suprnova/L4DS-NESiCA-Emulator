@@ -22,9 +22,12 @@ func writeConfig(t *testing.T, text string) string {
 }
 
 func TestLoad_EmptyFile_KeepsTheDefaults(t *testing.T) {
-	got, err := config.Load(writeConfig(t, ""))
+	path := writeConfig(t, "")
+
+	got, err := config.Load(path)
 
 	want := config.Default()
+	want.Shim.NewsDir = filepath.Join(filepath.Dir(path), "news")
 	if err != nil || !reflect.DeepEqual(got.Shim, want.Shim) || got.Server.Listen != want.Server.Listen || !slices.Equal(got.Server.Stores, want.Server.Stores) ||
 		len(got.Server.Schedule.Versus) != 0 || len(got.Server.Schedule.Events) != 0 {
 		t.Fatalf("Load() = %+v, %v", got, err)
@@ -50,13 +53,14 @@ shim:
   server: http://10.0.0.2:9000
   store: 7
   server_key: example.test
+  news_dir: pictures
 `)
 
 	got, err := config.Load(path)
 
 	want := config.Config{
 		Server: config.Server{Listen: ":9000", Stores: []config.Store{{ID: 7, Name: "Arcade", Prefecture: "Osaka"}}},
-		Shim:   config.Shim{Server: "http://10.0.0.2:9000", Store: 7, ServerKey: "example.test"},
+		Shim:   config.Shim{Server: "http://10.0.0.2:9000", Store: 7, ServerKey: "example.test", NewsDir: filepath.Join(filepath.Dir(path), "pictures")},
 	}
 	if err != nil || !reflect.DeepEqual(got.Shim, want.Shim) || got.Server.Listen != want.Server.Listen || !slices.Equal(got.Server.Stores, want.Server.Stores) {
 		t.Fatalf("Load() = %+v, %v", got, err)

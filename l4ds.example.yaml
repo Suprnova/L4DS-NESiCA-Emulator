@@ -45,3 +45,8 @@ shim:
       card: "7020392000000001"
     - key: Ctrl+F2
       card: "7020392000000002"
+
+  # The folder the shim keeps the server's news pictures in; the game reads them from there. It is
+  # relative to this file's folder, and must be all ASCII. l4ds-aio ignores it: its game reads the
+  # calendar's pictures where they are.
+  news_dir: news

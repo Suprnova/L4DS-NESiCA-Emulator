@@ -6,9 +6,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/calendar"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/remote"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/store"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
@@ -28,12 +31,18 @@ func connect(t *testing.T) *remote.Client {
 // connectInMaintenance is connect with a server reporting status.
 func connectInMaintenance(t *testing.T, status maintenance.Status) *remote.Client {
 	t.Helper()
+	return connectWith(t, status, nil)
+}
+
+// connectWith is connect with a server reporting status and showing pictures.
+func connectWith(t *testing.T, status maintenance.Status, pictures news.Schedule) *remote.Client {
+	t.Helper()
 	s, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	server := httptest.NewServer(remote.Handler(zet.NewServer(s, zet.Catalog{}), []remote.Store{testStore}, func() maintenance.Status { return status }))
+	server := httptest.NewServer(remote.Handler(zet.NewServer(s, zet.Catalog{}), []remote.Store{testStore}, func() maintenance.Status { return status }, pictures))
 	t.Cleanup(server.Close)
 	return remote.NewClient(server.URL, "7/020000000001")
 }
@@ -152,5 +161,42 @@ func TestClient_ServerUnreachable_ReturnsAnError(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("Select() error = nil")
+	}
+}
+
+func TestClient_News_ListsTheShowingsAndFetchesTheirPictures(t *testing.T) {
+	now := time.Now()
+	when := calendar.Span{Start: now.Add(-time.Hour), End: now.Add(time.Hour)}
+	picture := news.Picture{Name: news.NameOf([]byte("jpeg")), Data: []byte("jpeg"), When: when}
+	client := connectWith(t, maintenance.Status{}, news.Schedule{picture})
+
+	showings, err := client.News()
+	data, errPicture := client.Picture(picture.Name)
+
+	if err != nil || len(showings) != 1 || showings[0].Name != picture.Name || !showings[0].Start.Equal(when.Start) || !showings[0].End.Equal(when.End) {
+		t.Fatalf("News() = %+v, %v", showings, err)
+	}
+	if errPicture != nil || string(data) != "jpeg" {
+		t.Fatalf("Picture() = %q, %v", data, errPicture)
+	}
+}
+
+func TestClient_News_NoPictures_IsAnEmptyList(t *testing.T) {
+	client := connect(t)
+
+	showings, err := client.News()
+
+	if err != nil || len(showings) != 0 {
+		t.Fatalf("News() = %+v, %v", showings, err)
+	}
+}
+
+func TestClient_Picture_UnknownName_IsAnError(t *testing.T) {
+	client := connect(t)
+
+	_, err := client.Picture(news.NameOf([]byte("missing")))
+
+	if err == nil {
+		t.Fatal("Picture() error = nil")
 	}
 }

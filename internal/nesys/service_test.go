@@ -1,11 +1,13 @@
 package nesys_test
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
@@ -332,5 +334,46 @@ func TestServe_CardReissueTest_RepliesWithTheCardsReply(t *testing.T) {
 	want := wire.CardReply{Status: 1, Body: "0\n1\n7020392000000001\n"}.Encode()
 	if reply.Command != wire.CardReissueTestReply || string(reply.Payload) != string(want) {
 		t.Fatalf("reply = %+v", reply)
+	}
+}
+
+// pictures is a nesys.Pictures that gives events, or err.
+type pictures struct {
+	events []wire.EventData
+	err    error
+}
+
+func (p pictures) News() ([]wire.EventData, error) { return p.events, p.err }
+
+// serveWithPictures serves the test config with source as its pictures and returns the game's
+// end of the pipe.
+func serveWithPictures(t *testing.T, source nesys.Pictures) net.Conn {
+	t.Helper()
+	config := testConfig
+	config.Pictures = source
+	game, service := net.Pipe()
+	t.Cleanup(func() { game.Close() })
+	go nesys.Serve(service, config)
+	return game
+}
+
+func TestServe_RowEventDataList_ListsThePictures(t *testing.T) {
+	events := []wire.EventData{{Start: time.Unix(1, 0), End: time.Unix(2, 0), Name: `C:\news\a.jpg`}}
+	game := serveWithPictures(t, pictures{events: events})
+
+	reply := exchange(t, game, wire.RowEventDataList, nil)
+
+	if want := wire.EncodeEventList(events); reply.Command != wire.RowEventDataReply || !bytes.Equal(reply.Payload, want) {
+		t.Fatalf("reply = %#x with %d bytes, want %d", reply.Command, len(reply.Payload), len(want))
+	}
+}
+
+func TestServe_RowEventDataListThePicturesCannotAnswer_ListsNone(t *testing.T) {
+	game := serveWithPictures(t, pictures{err: errors.New("server unreachable")})
+
+	reply := exchange(t, game, wire.RowEventDataList, nil)
+
+	if !bytes.Equal(reply.Payload, wire.EncodeEventList(nil)) {
+		t.Fatalf("reply payload = % X", reply.Payload)
 	}
 }

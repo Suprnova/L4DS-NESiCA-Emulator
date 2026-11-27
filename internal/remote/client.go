@@ -107,6 +107,26 @@ func (c *Client) Store(id uint32) (Store, error) {
 	return store, err
 }
 
+// News lists the news pictures the server shows from now until the next day turn.
+func (c *Client) News() ([]Showing, error) {
+	var showings []Showing
+	err := c.get("/nesys/news", &showings)
+	return showings, err
+}
+
+// Picture fetches the JPEG of the news picture named name.
+func (c *Client) Picture(name string) ([]byte, error) {
+	response, err := c.do(http.MethodGet, c.base+"/nesys/news/"+url.PathEscape(name), "", nil)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("remote: picture %s: %s", name, response.Status)
+	}
+	return io.ReadAll(response.Body)
+}
+
 // call posts request as JSON to path and decodes the JSON reply into reply.
 func (c *Client) call(path string, request, reply any) error {
 	body, err := json.Marshal(request)

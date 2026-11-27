@@ -12,6 +12,8 @@
 //	POST /nesys/ranking               {kind, store} -> {body}
 //	GET  /nesys/hello                 -> {protocol, maintenance: {phase, minutes}}
 //	GET  /nesys/store/<id>            -> {id, name, prefecture}, or 404 for a store not listed
+//	GET  /nesys/news                  -> [{name, start, end}], the showings until the next day turn
+//	GET  /nesys/news/<name>           -> the picture's JPEG, or 404 for a name no picture has
 //
 // Every request names its cabinet in the X-L4DS-Cabinet header, which the server logs.
 package remote
@@ -23,9 +25,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
 )
 
@@ -49,6 +53,13 @@ type Store struct {
 	Prefecture string `json:"prefecture"`
 }
 
+// Showing is a news picture the loading screen may show from Start until End, by its name.
+type Showing struct {
+	Name  string    `json:"name"`
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
 type cardRequest struct {
 	Card string `json:"card"`
 	Type uint32 `json:"type,omitempty"`
@@ -70,9 +81,9 @@ type hello struct {
 	Maintenance maintenance.Status `json:"maintenance"`
 }
 
-// Handler answers shims' requests with backend, lists stores to them, and tells them the
-// maintenance status that status returns.
-func Handler(backend nesys.Backend, stores []Store, status func() maintenance.Status) http.Handler {
+// Handler answers shims' requests with backend, lists stores to them, tells them the maintenance
+// status that status returns, and gives them pictures.
+func Handler(backend nesys.Backend, stores []Store, status func() maintenance.Status, pictures news.Schedule) http.Handler {
 	byID := map[uint32]Store{}
 	for _, store := range stores {
 		byID[store.ID] = store
@@ -128,6 +139,22 @@ func Handler(backend nesys.Backend, stores []Store, status func() maintenance.St
 			return
 		}
 		respond(w, store, nil)
+	})
+	mux.HandleFunc("GET /nesys/news", func(w http.ResponseWriter, r *http.Request) {
+		showings := []Showing{}
+		for _, showing := range pictures.Showings(time.Now()) {
+			showings = append(showings, Showing{showing.Picture.Name, showing.Start, showing.End})
+		}
+		respond(w, showings, nil)
+	})
+	mux.HandleFunc("GET /nesys/news/{name}", func(w http.ResponseWriter, r *http.Request) {
+		picture, err := pictures.Picture(r.PathValue("name"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Write(picture.Data)
 	})
 	return logCabinet(mux)
 }
