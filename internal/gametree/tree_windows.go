@@ -13,12 +13,16 @@ import (
 // writableFolders are the folders of left4dead2 the engine writes to; a tree gets copies of them.
 var writableFolders = []string{"cfg", "logs", "downloads", "save", "screenshots"}
 
+// copiedFolders are the game folders a tree gets copies of: bin, which the patches change, and
+// platform, whose save_ac the game writes its bookkeeping and key logs to.
+var copiedFolders = []string{"bin", "platform"}
+
 // ErrExists reports that a tree's folder already exists; Build never writes into one.
 var ErrExists = errors.New("gametree: folder already exists")
 
-// Build creates a tree at out from the game installed at gameDir and applies patches to it. bin,
-// the loose files and the folders the engine writes are copies; every other folder is a
-// junction to the game's, so the tree is small and the game itself is never written to. Known
+// Build creates a tree at out from the game installed at gameDir and applies patches to it. The
+// loose files, bin, platform, and the folders the engine writes are copies; every other folder
+// is a junction to the game's, so the tree is small and the game itself is never written to. Known
 // patches not in patches are reverted in the copy, so a tree built from a patched install
 // carries only its own.
 //
@@ -41,7 +45,7 @@ func Build(gameDir, out string, patches []Patch) error {
 		switch {
 		case !entry.IsDir():
 			err = copyFile(src, dst)
-		case entry.Name() == "bin":
+		case slices.Contains(copiedFolders, entry.Name()):
 			err = os.CopyFS(dst, os.DirFS(src))
 		case entry.Name() == "left4dead2":
 			err = buildGameFolder(src, dst)
