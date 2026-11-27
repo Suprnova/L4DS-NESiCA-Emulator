@@ -83,18 +83,43 @@ func TestHost_BeforeAServerIsReady_FindsNone(t *testing.T) {
 	}
 }
 
-func TestHost_HandsOutAReadyServerAndAnotherSpareStarts(t *testing.T) {
+func TestHost_HandsOutAReadyServer(t *testing.T) {
 	h := newHarness(1, 4)
 	h.pool.poll()
 	h.ready(27020)
 	h.after(pollInterval)
 
 	got, ok := h.pool.Host()
-	h.after(pollInterval)
 
 	if !ok || got != address(27020) || !h.pool.Hosting(got) {
 		t.Fatalf("Host() = %v, %v; Hosting = %v", got, ok, h.pool.Hosting(got))
 	}
+}
+
+func TestPoll_RoomServerLoading_HoldsBackTheNextSpare(t *testing.T) {
+	h := newHarness(1, 4)
+	h.pool.poll()
+	h.ready(27020)
+	h.after(pollInterval)
+	h.pool.Host()
+
+	h.after(pollInterval)
+
+	if h.procs[27021] != nil {
+		t.Fatal("a spare started while the room's server was loading")
+	}
+}
+
+func TestPoll_RoomServerInGame_StartsTheNextSpare(t *testing.T) {
+	h := newHarness(1, 4)
+	h.pool.poll()
+	h.ready(27020)
+	h.after(pollInterval)
+	h.pool.Host()
+	h.statuses[27020] = Status{Map: "c9m1_alleys", Humans: 1}
+
+	h.after(pollInterval)
+
 	if h.procs[27021] == nil {
 		t.Fatal("no spare started on 27021")
 	}

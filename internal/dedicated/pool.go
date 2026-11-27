@@ -235,11 +235,16 @@ func (p *Pool) stop(s *server, reason string) {
 }
 
 // startSpares starts servers until Spares of them are starting or ready, on ports no running
-// server holds. A stopped server keeps its port until its process has exited.
+// server holds. A stopped server keeps its port until its process has exited. No server starts
+// while a room's server waits for its first player: it is loading the room's map, and a game
+// connecting to it gives up after a few retries, so a start beside it can make the room fail.
 func (p *Pool) startSpares(now time.Time) {
 	spares := 0
 	for _, s := range p.servers {
-		if s.state == starting || s.state == idle {
+		switch s.state {
+		case assigned:
+			return
+		case starting, idle:
 			spares++
 		}
 	}
