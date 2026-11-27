@@ -7,6 +7,7 @@
 //	POST /zet/<path>                  a tunnelled game request; the reply is the game server's
 //	POST /nesys/card/select           {card} -> {status, body}
 //	POST /nesys/card/reissue-test     {card} -> {status, body}
+//	POST /nesys/card/reissue          {card} -> {status, body}
 //	POST /nesys/card/insert           {card, data} -> {body}
 //	POST /nesys/card/update           {card, type, data} -> {}
 //	POST /nesys/ranking               {kind, store} -> {body}
@@ -110,6 +111,10 @@ func Handler(backend nesys.Backend, stores []Store, status func() maintenance.St
 	}))
 	mux.HandleFunc("POST /nesys/card/reissue-test", card(func(request cardRequest) (any, error) {
 		reply, err := backend.ReissueTest(request.Card)
+		return cardReply{reply.Status, reply.Body}, err
+	}))
+	mux.HandleFunc("POST /nesys/card/reissue", card(func(request cardRequest) (any, error) {
+		reply, err := backend.Reissue(request.Card)
 		return cardReply{reply.Status, reply.Body}, err
 	}))
 	mux.HandleFunc("POST /nesys/card/insert", card(func(request cardRequest) (any, error) {

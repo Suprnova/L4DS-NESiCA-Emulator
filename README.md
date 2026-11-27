@@ -76,6 +76,16 @@ go run ./cmd/l4ds-server grant -card <16-digit card number> -name おわび -zet
 
 `-item` is `weapon`, `skill_item`, `svp`, `title`, or an avatar item (`upper`, `lower`, `head`, or `accessory`, named with `-unit` and `-color` as the grants in `calendar.example.yaml` describe); `go run ./cmd/l4ds-server grant -h` lists every flag.
 
+## Moving a player to a new card
+
+A lost or worn card's player can move to a new card, as the official service's reissue did. Reserve it with the old card's number and the new, unregistered one:
+
+```
+go run ./cmd/l4ds-server reissue -card <old card number> -to <new card number>
+```
+
+Then read the new card: instead of registering a new player, the game asks whether to reissue, and on yes the player moves to the new card. The old card is no longer theirs and reads as unregistered. `-cancel` in place of `-to` drops a pending reservation.
+
 ## Trees
 
 `go run ./cmd/l4ds-tree revert <tree>` restores a tree's original bytes, and `apply` patches it again. Most of a tree is junctions to the game's folders, so delete a tree with `cmd /c rmdir /s /q <tree>`, which removes junctions without following them into the game.

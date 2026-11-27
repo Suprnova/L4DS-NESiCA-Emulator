@@ -200,3 +200,13 @@ func TestClient_Picture_UnknownName_IsAnError(t *testing.T) {
 		t.Fatal("Picture() error = nil")
 	}
 }
+
+func TestClient_Reissue_NothingReserved_IsRefused(t *testing.T) {
+	client := connect(t)
+
+	reply, err := client.Reissue("7020392000000001")
+
+	if err != nil || reply.Status != wire.CardStatusNoReissue || reply.Body != "0\n1\n" {
+		t.Fatalf("Reissue() = %+v, %v", reply, err)
+	}
+}

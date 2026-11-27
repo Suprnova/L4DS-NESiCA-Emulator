@@ -65,6 +65,13 @@ func (c *Client) ReissueTest(cardID string) (wire.CardReply, error) {
 	return reply.card(), err
 }
 
+// Reissue carries out the reissue reserved onto a card on the server.
+func (c *Client) Reissue(cardID string) (wire.CardReply, error) {
+	var reply cardReply
+	err := c.call("/nesys/card/reissue", cardRequest{Card: cardID}, &reply)
+	return reply.card(), err
+}
+
 // Insert registers a player to a card on the server.
 func (c *Client) Insert(cardID, data string) (string, error) {
 	var reply cardReply

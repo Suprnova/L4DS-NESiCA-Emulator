@@ -67,8 +67,12 @@ type Cards interface {
 	// player gets wire.CardStatusUnregistered.
 	Select(cardID string) (wire.CardReply, error)
 
-	// ReissueTest answers whether a card was reissued from another card.
+	// ReissueTest answers whether a reissue onto a card is reserved, naming the old card when it
+	// is.
 	ReissueTest(cardID string) (wire.CardReply, error)
+
+	// Reissue carries out the reissue reserved onto a card, moving the old card's player to it.
+	Reissue(cardID string) (wire.CardReply, error)
 
 	// Insert registers a player to a card from the game's comma-separated key=value text and
 	// returns the reply body.
@@ -165,7 +169,9 @@ func respond(config Config, request wire.Frame) []wire.Frame {
 	case wire.RankingData:
 		return ranking(config.Backend, request.Payload)
 	case wire.CardReissueTest:
-		return reissueTest(config.Backend, request.Payload)
+		return cardOnly(config.Backend, Cards.ReissueTest, "CARD_REISSUE_TEST", wire.CardReissueTestReply, request.Payload)
+	case wire.CardReissue:
+		return cardOnly(config.Backend, Cards.Reissue, "CARD_REISSUE", wire.CardReissueReply, request.Payload)
 	case wire.CardInsert:
 		return insertCard(config.Backend, request.Payload)
 	case wire.CardSelect:
@@ -271,19 +277,21 @@ func ranking(rankings Rankings, payload []byte) []wire.Frame {
 	return []wire.Frame{{Command: wire.RankingDataReply, Payload: reply.Encode()}}
 }
 
-func reissueTest(cards Cards, payload []byte) []wire.Frame {
+// cardOnly answers the card command name, which names only its card, with what answer gives from
+// cards, as the command reply. Without cards it goes unanswered.
+func cardOnly(cards Cards, answer func(Cards, string) (wire.CardReply, error), name string, reply wire.Command, payload []byte) []wire.Frame {
 	cardID, err := wire.ParseCardID(payload)
 	if err != nil || cards == nil {
 		return nil
 	}
 
-	slog.Info("card reissue test", "card", cardID)
-	reply, err := cards.ReissueTest(cardID)
+	slog.Info("card command", "command", name, "card", cardID)
+	answered, err := answer(cards, cardID)
 	if err != nil {
-		slog.Error("card reissue test", "card", cardID, "error", err)
+		slog.Error("card command", "command", name, "card", cardID, "error", err)
 		return nil
 	}
-	return []wire.Frame{{Command: wire.CardReissueTestReply, Payload: reply.Encode()}}
+	return []wire.Frame{{Command: reply, Payload: answered.Encode()}}
 }
 
 // pictures returns what source gives, or none when there is no source or it fails.

@@ -141,10 +141,36 @@ func lineBody(lines []any) string {
 	return body.String()
 }
 
-// ReissueTest answers that no reissue is reserved for the card.
+// ReissueTest answers whether a reissue is reserved for the card. The engine reads only the
+// body's result (engine 0x10215690): 1 makes the game offer the reissue, keeping card_id, the old
+// card; anything else starts a new player's registration.
 func (s *Server) ReissueTest(cardID string) (wire.CardReply, error) {
-	slog.Info("stub reply", "command", "CARD_REISSUE_TEST", "ignored", "card reissues: a new card always registers a new player")
-	return wire.CardReply{Status: wire.CardStatusNoReissue, Body: "0\n1\n" + cardID + "\n"}, nil
+	oldCard, err := s.store.PendingReissue(cardID)
+	if errors.Is(err, store.ErrNoReissue) {
+		return wire.CardReply{Status: wire.CardStatusNoReissue, Body: lineBody([]any{0, 1, cardID})}, nil
+	}
+	if err != nil {
+		return wire.CardReply{}, err
+	}
+	slog.Info("card reissue offered", "card", cardID, "old card", oldCard)
+	return wire.CardReply{Status: 1, Body: lineBody([]any{1, 1, oldCard})}, nil
+}
+
+// Reissue carries out the reissue reserved for the card, moving the old card's player onto it,
+// and answers with result 1; the game may ask twice, and the second answer is 1 again. Without a
+// reservation, or with the card registered to a player since, the result is 0, which the game
+// shows as a failed reissue.
+func (s *Server) Reissue(cardID string) (wire.CardReply, error) {
+	err := s.store.Reissue(cardID, s.now())
+	if errors.Is(err, store.ErrNoReissue) || errors.Is(err, store.ErrAlreadyRegistered) {
+		slog.Warn("card reissue refused", "card", cardID, "error", err)
+		return wire.CardReply{Status: wire.CardStatusNoReissue, Body: lineBody([]any{0, 1})}, nil
+	}
+	if err != nil {
+		return wire.CardReply{}, err
+	}
+	slog.Info("card reissued", "card", cardID)
+	return wire.CardReply{Status: 1, Body: lineBody([]any{1, 1})}, nil
 }
 
 // Insert registers a player to a card from the game's key=value text, as in

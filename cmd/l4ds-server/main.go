@@ -2,7 +2,8 @@
 // the matching master, the room servers, and the endpoint each cabinet's l4ds-shim connects to.
 //
 // "l4ds-server grant" instead queues a gift (ZG, an item, or both) for one card, delivered at its
-// next login; "l4ds-server grant -h" lists its flags.
+// next login, and "l4ds-server reissue" reserves moving a card's player onto a new card, carried
+// out when the new card is read; -h after either lists its flags.
 package main
 
 import (
@@ -16,10 +17,17 @@ import (
 )
 
 func main() {
+	var command string
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "grant" {
+	switch command {
+	case "grant":
 		err = grant(os.Args[2:])
-	} else {
+	case "reissue":
+		err = reissue(os.Args[2:])
+	default:
 		err = run()
 	}
 	if err != nil {
