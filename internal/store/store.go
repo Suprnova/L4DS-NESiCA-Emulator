@@ -161,6 +161,13 @@ var migrations = []string{
 	`ALTER TABLE results ADD COLUMN event_id INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE results ADD COLUMN started_at INTEGER NOT NULL DEFAULT 0;
 	UPDATE results SET started_at = played_at`,
+	`CREATE TABLE reissues (
+		new_card_id TEXT    PRIMARY KEY,
+		old_card_id TEXT    NOT NULL,
+		player_id   INTEGER NOT NULL REFERENCES players (id),
+		reserved_at INTEGER NOT NULL,
+		reissued_at INTEGER
+	)`,
 }
 
 // settingsColumns lists the columns holding a player's [Settings], in field order.
