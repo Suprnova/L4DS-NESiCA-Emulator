@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/pipe"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/server"
@@ -55,12 +56,14 @@ func run() error {
 		s.Close()
 	}()
 
-	link := shim.NewLink(s, settings.Shim.Store, settings.Shim.ServerKey)
+	sessions := cardlock.NewTracker(s.Backend)
+	link := shim.NewLink(s, settings.Shim.Store, settings.Shim.ServerKey, sessions)
 	link.Check()
 	go link.Run(ctx, shim.CheckInterval)
 	go shim.RunCardKeys(ctx, settings.Shim.Cards)
 	service := shim.Service(wire.StoreInfo{}, settings.Shim.ServerKey, s.Backend)
 	service.Status = link.Status()
 	service.Pictures = s
+	service.Sessions = sessions
 	return shim.Run(ctx, *path, service)
 }

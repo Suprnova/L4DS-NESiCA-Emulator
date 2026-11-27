@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/game"
@@ -25,7 +26,11 @@ type Server struct {
 	leave     func(playerID int64, roomID uint32)
 	banned    map[string]bool
 	now       func() time.Time
-	handler   http.Handler
+	// started is when the server started, which sessions stored before it are measured from.
+	started time.Time
+	// claiming keeps logins from claiming a player's session at once.
+	claiming sync.Mutex
+	handler  http.Handler
 }
 
 // Catalog is what the server offers players besides their own data.
@@ -51,7 +56,7 @@ type Catalog struct {
 
 // NewServer returns a server that keeps its players in s and offers catalog.
 func NewServer(s *store.Store, catalog Catalog) *Server {
-	server := &Server{store: s, levels: catalog.Levels, stages: catalog.Stages, classes: catalog.VersusClasses, schedule: catalog.Schedule, storeName: catalog.StoreName, leave: catalog.Leave, banned: map[string]bool{}, now: time.Now}
+	server := &Server{store: s, levels: catalog.Levels, stages: catalog.Stages, classes: catalog.VersusClasses, schedule: catalog.Schedule, storeName: catalog.StoreName, leave: catalog.Leave, banned: map[string]bool{}, now: time.Now, started: time.Now()}
 	for _, card := range catalog.BannedCards {
 		server.banned[card] = true
 	}

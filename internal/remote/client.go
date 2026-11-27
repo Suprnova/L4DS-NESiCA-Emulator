@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/wire"
 )
@@ -89,6 +90,11 @@ func (c *Client) Ranking(kind, store uint32) (string, error) {
 	var reply cardReply
 	err := c.call("/nesys/ranking", rankingRequest{Kind: kind, Store: store}, &reply)
 	return reply.Body, err
+}
+
+// ReportSessions tells the server which of the shim's games are in play, and as whom.
+func (c *Client) ReportSessions(shim string, sessions []cardlock.Session) error {
+	return c.call("/nesys/sessions", sessionsReport{Shim: shim, Sessions: sessions}, &struct{}{})
 }
 
 // Hello checks that the server is reachable and speaks this protocol, and returns its

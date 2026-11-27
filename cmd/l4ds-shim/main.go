@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/config"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/pipe"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/remote"
@@ -49,7 +50,8 @@ func run() error {
 	if _, err := client.Hello(); errors.Is(err, remote.ErrProtocol) {
 		return err
 	}
-	link := shim.NewLink(client, settings.Shim.Store, settings.Shim.ServerKey)
+	sessions := cardlock.NewTracker(client)
+	link := shim.NewLink(client, settings.Shim.Store, settings.Shim.ServerKey, sessions)
 	link.Check()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -69,5 +71,6 @@ func run() error {
 	service := shim.Service(wire.StoreInfo{}, settings.Shim.ServerKey, client)
 	service.Status = link.Status()
 	service.Pictures = pictures
+	service.Sessions = sessions
 	return shim.Run(ctx, *path, service)
 }

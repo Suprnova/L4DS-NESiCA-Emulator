@@ -18,6 +18,7 @@ func post(t *testing.T, path, body string) string {
 	return postTo(server, path, body)
 }
 
+// postTo sends a request to server and returns the reply's body.
 func postTo(server *zet.Server, path, body string) string {
 	request := httptest.NewRequest("POST", "http://lobby"+path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")

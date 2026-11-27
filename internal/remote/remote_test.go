@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/calendar"
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
@@ -42,7 +43,8 @@ func connectWith(t *testing.T, status maintenance.Status, pictures news.Schedule
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	server := httptest.NewServer(remote.Handler(zet.NewServer(s, zet.Catalog{}), []remote.Store{testStore}, func() maintenance.Status { return status }, pictures))
+	game := zet.NewServer(s, zet.Catalog{})
+	server := httptest.NewServer(remote.Handler(game, []remote.Store{testStore}, func() maintenance.Status { return status }, pictures, game))
 	t.Cleanup(server.Close)
 	return remote.NewClient(server.URL, "7/020000000001")
 }
@@ -208,5 +210,19 @@ func TestClient_Reissue_NothingReserved_IsRefused(t *testing.T) {
 
 	if err != nil || reply.Status != wire.CardStatusNoReissue || reply.Body != "0\n1\n" {
 		t.Fatalf("Reissue() = %+v, %v", reply, err)
+	}
+}
+
+func TestClient_ReportSessions_LocksTheCardOnTheServer(t *testing.T) {
+	client := connect(t)
+	if _, err := client.Insert("7020392000000001", "tenpo_id=7,player_name=TWlrYQ%3D%3D,chara_id=2"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := client.ReportSessions("shim-a", []cardlock.Session{{Holder: "shim-a/1", PlayerID: 1}})
+
+	reply, errSelect := client.Select("7020392000000001")
+	if err != nil || errSelect != nil || !strings.HasPrefix(reply.Body, "123\n") {
+		t.Fatalf("ReportSessions() = %v; Select() = %+v, %v", err, reply, errSelect)
 	}
 }

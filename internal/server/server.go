@@ -123,7 +123,7 @@ func Start(ctx context.Context, options Options) (*Server, error) {
 			s.Close()
 			return nil, fmt.Errorf("shim endpoint on %s: %w", options.Config.Listen, err)
 		}
-		shims := &http.Server{Handler: remote.Handler(s.Backend, remoteStores(options.Config.Stores), s.Maintenance, options.Config.News)}
+		shims := &http.Server{Handler: remote.Handler(s.Backend, remoteStores(options.Config.Stores), s.Maintenance, options.Config.News, s.Backend)}
 		s.closers = append(s.closers, shims.Close)
 		go shims.Serve(listener)
 		slog.Info("serving shims", "address", options.Config.Listen)

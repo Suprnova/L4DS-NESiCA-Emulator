@@ -11,6 +11,7 @@
 //	POST /nesys/card/insert           {card, data} -> {body}
 //	POST /nesys/card/update           {card, type, data} -> {}
 //	POST /nesys/ranking               {kind, store} -> {body}
+//	POST /nesys/sessions              {shim, sessions: [{holder, player}]} -> {}, the shim's games in play
 //	GET  /nesys/hello                 -> {protocol, maintenance: {phase, minutes}}
 //	GET  /nesys/store/<id>            -> {id, name, prefecture}, or 404 for a store not listed
 //	GET  /nesys/news                  -> [{name, start, end}], the showings until the next day turn
@@ -28,6 +29,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/news"
@@ -36,7 +38,7 @@ import (
 
 // Protocol is the version of this protocol. A shim and a server speak to each other only when
 // their versions are equal.
-const Protocol = 1
+const Protocol = 2
 
 // cabinetHeader names the cabinet a request comes from.
 const cabinetHeader = "X-L4DS-Cabinet"
@@ -72,6 +74,11 @@ type cardReply struct {
 	Body   string `json:"body"`
 }
 
+type sessionsReport struct {
+	Shim     string             `json:"shim"`
+	Sessions []cardlock.Session `json:"sessions"`
+}
+
 type rankingRequest struct {
 	Kind  uint32 `json:"kind"`
 	Store uint32 `json:"store"`
@@ -83,8 +90,8 @@ type hello struct {
 }
 
 // Handler answers shims' requests with backend, lists stores to them, tells them the maintenance
-// status that status returns, and gives them pictures.
-func Handler(backend nesys.Backend, stores []Store, status func() maintenance.Status, pictures news.Schedule) http.Handler {
+// status that status returns, gives them pictures, and passes their play sessions to sessions.
+func Handler(backend nesys.Backend, stores []Store, status func() maintenance.Status, pictures news.Schedule, sessions cardlock.Reporter) http.Handler {
 	byID := map[uint32]Store{}
 	for _, store := range stores {
 		byID[store.ID] = store
@@ -132,6 +139,14 @@ func Handler(backend nesys.Backend, stores []Store, status func() maintenance.St
 		}
 		body, err := backend.Ranking(request.Kind, request.Store)
 		respond(w, cardReply{Body: body}, err)
+	})
+	mux.HandleFunc("POST /nesys/sessions", func(w http.ResponseWriter, r *http.Request) {
+		var report sessionsReport
+		if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		respond(w, struct{}{}, sessions.ReportSessions(report.Shim, report.Sessions))
 	})
 	mux.HandleFunc("GET /nesys/hello", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, hello{Protocol, status()}, nil)

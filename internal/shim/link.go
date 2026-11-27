@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/remote"
@@ -43,21 +44,27 @@ func (s linkState) String() string {
 // The server's maintenance windows reach the game the same way: a warning with the minutes left
 // while one is coming, NW_ERROR "maintenance" during it, and NWRECOVER_NOTICE, CERT_INIT_NOTICE
 // and a cleared warning after it.
+//
+// Each check the server answers also reports the games' play sessions, which renews them on the
+// server, and ends there any session that ended while the server could not be reached.
 type Link struct {
 	server    Server
 	storeID   uint32
 	serverKey string
+	sessions  *cardlock.Tracker
 	status    *nesys.Status
 	state     linkState
 }
 
 // NewLink returns a link to server for a cabinet in store storeID, reporting serverKey to the
-// game. It starts offline until its first check.
-func NewLink(server Server, storeID uint32, serverKey string) *Link {
+// game and the play sessions sessions follows; a nil sessions reports none. It starts offline
+// until its first check.
+func NewLink(server Server, storeID uint32, serverKey string, sessions *cardlock.Tracker) *Link {
 	return &Link{
 		server:    server,
 		storeID:   storeID,
 		serverKey: serverKey,
+		sessions:  sessions,
 		status:    nesys.NewStatus(nesys.NetworkError(nesys.CodeHTTPAccess)),
 	}
 }
@@ -68,6 +75,11 @@ func (l *Link) Status() *nesys.Status { return l.status }
 // Check asks the server once and tells the games when the link's state changes.
 func (l *Link) Check() {
 	status, err := l.server.Hello()
+	if err == nil {
+		if err := l.sessions.Report(); err != nil {
+			slog.Warn("sessions not reported", "error", err)
+		}
+	}
 	var store remote.Store
 	if err == nil && status.Phase != maintenance.Active {
 		store, err = l.server.Store(l.storeID)

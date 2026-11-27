@@ -20,13 +20,17 @@ import (
 const (
 	// cardResultBanned shows "this card cannot be used" (MODESELECT_CARDCERTIFICATION_ERRORBAN).
 	cardResultBanned = 106
+	// cardResultInUse shows "this NESiCA is in use on another cabinet"
+	// (MODESELECT_CARDCERTIFICATIOIN_ERROR_LOCKED).
+	cardResultInUse = 123
 )
 
 // Select answers a card lookup with the profile of the player registered to the card, with what
 // they wear and carry: the avatar items, skill items, title, and weapons set in their slots. An
-// unregistered card gets the card server's unregistered status and no profile, and a banned card
-// the banned result, whether it has a player or not. changed_equipment is 0, so the game reads no
-// latest equipment set.
+// unregistered card gets the card server's unregistered status and no profile, a banned card the
+// banned result, whether it has a player or not, and a card whose player is in session on another
+// game the in-use result; otherwise the read claims the player's session for the reading game.
+// changed_equipment is 0, so the game reads no latest equipment set.
 func (s *Server) Select(cardID string) (wire.CardReply, error) {
 	if s.banned[cardID] {
 		slog.Info("banned card refused", "card", cardID)
@@ -38,6 +42,14 @@ func (s *Server) Select(cardID string) (wire.CardReply, error) {
 	}
 	if err != nil {
 		return wire.CardReply{}, err
+	}
+	claimed, err := s.claimSession(player.ID)
+	if err != nil {
+		return wire.CardReply{}, err
+	}
+	if !claimed {
+		slog.Info("card in use refused", "card", cardID, "player", player.ID)
+		return wire.CardReply{Status: 1, Body: lineBody([]any{cardResultInUse, 1, cardID})}, nil
 	}
 	equipment, err := s.store.Equipment(player.ID)
 	if err != nil {

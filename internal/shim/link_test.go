@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/cardlock"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/maintenance"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/nesys"
 	"github.com/Suprnova/L4DS-NESiCA-Emulator/internal/remote"
@@ -44,7 +45,7 @@ func commands(frames []wire.Frame) []wire.Command {
 }
 
 func TestLink_BeforeTheFirstCheck_IsOffline(t *testing.T) {
-	link := shim.NewLink(&server{}, 1, "key")
+	link := shim.NewLink(&server{}, 1, "key", nil)
 
 	got := link.Status().Current()
 
@@ -54,7 +55,7 @@ func TestLink_BeforeTheFirstCheck_IsOffline(t *testing.T) {
 }
 
 func TestLink_ServerListsTheStore_CertifiesTheGameInIt(t *testing.T) {
-	link := shim.NewLink(&server{store: &remote.Store{ID: 7, Name: "Arcade", Prefecture: "Osaka"}}, 7, "key")
+	link := shim.NewLink(&server{store: &remote.Store{ID: 7, Name: "Arcade", Prefecture: "Osaka"}}, 7, "key", nil)
 
 	link.Check()
 
@@ -65,7 +66,7 @@ func TestLink_ServerListsTheStore_CertifiesTheGameInIt(t *testing.T) {
 }
 
 func TestLink_ServerDoesNotListTheStore_RefusesWithUnregisteredStore(t *testing.T) {
-	link := shim.NewLink(&server{}, 7, "key")
+	link := shim.NewLink(&server{}, 7, "key", nil)
 
 	link.Check()
 
@@ -77,7 +78,7 @@ func TestLink_ServerDoesNotListTheStore_RefusesWithUnregisteredStore(t *testing.
 
 func TestLink_ServerGoesDownAndComesBack_GoesOfflineThenRecovers(t *testing.T) {
 	fake := &server{store: &remote.Store{ID: 7, Prefecture: "Osaka"}}
-	link := shim.NewLink(fake, 7, "key")
+	link := shim.NewLink(fake, 7, "key", nil)
 	link.Check()
 
 	fake.down = true
@@ -98,7 +99,7 @@ func listed() *server { return &server{store: &remote.Store{ID: 7, Prefecture: "
 func TestLink_MaintenanceComing_CertifiesAndWarnsWithTheMinutes(t *testing.T) {
 	fake := listed()
 	fake.maintenance = maintenance.Status{Phase: maintenance.Coming, Minutes: 30}
-	link := shim.NewLink(fake, 7, "key")
+	link := shim.NewLink(fake, 7, "key", nil)
 
 	link.Check()
 
@@ -111,7 +112,7 @@ func TestLink_MaintenanceComing_CertifiesAndWarnsWithTheMinutes(t *testing.T) {
 func TestLink_MaintenanceStillComing_GivesConnectingGamesTheMinutesLeft(t *testing.T) {
 	fake := listed()
 	fake.maintenance = maintenance.Status{Phase: maintenance.Coming, Minutes: 30}
-	link := shim.NewLink(fake, 7, "key")
+	link := shim.NewLink(fake, 7, "key", nil)
 	link.Check()
 
 	fake.maintenance.Minutes = 29
@@ -126,7 +127,7 @@ func TestLink_MaintenanceStillComing_GivesConnectingGamesTheMinutesLeft(t *testi
 func TestLink_MaintenanceActive_ClosesTheGame(t *testing.T) {
 	fake := listed()
 	fake.maintenance = maintenance.Status{Phase: maintenance.Active}
-	link := shim.NewLink(fake, 7, "key")
+	link := shim.NewLink(fake, 7, "key", nil)
 
 	link.Check()
 
@@ -138,7 +139,7 @@ func TestLink_MaintenanceActive_ClosesTheGame(t *testing.T) {
 
 func TestLink_MaintenanceWindowRunsItsCourse_WarnsClosesAndRecovers(t *testing.T) {
 	fake := listed()
-	link := shim.NewLink(fake, 7, "key")
+	link := shim.NewLink(fake, 7, "key", nil)
 	link.Check()
 	game, service := net.Pipe()
 	t.Cleanup(func() { game.Close() })
@@ -174,5 +175,35 @@ func connect(t *testing.T, game net.Conn) {
 		if frame, err := wire.ReadFrame(game); err != nil || frame.Command != want {
 			t.Fatalf("on connecting: %+v, %v; want %v", frame, err, want)
 		}
+	}
+}
+
+// sessionCounter is a cardlock.Reporter that counts reports.
+type sessionCounter struct{ reports int }
+
+func (c *sessionCounter) ReportSessions(string, []cardlock.Session) error {
+	c.reports++
+	return nil
+}
+
+func TestLink_Check_ReportsTheSessionsWhenTheServerAnswers(t *testing.T) {
+	counter := &sessionCounter{}
+	link := shim.NewLink(&server{store: &remote.Store{ID: 7, Name: "Arcade", Prefecture: "Osaka"}}, 7, "key", cardlock.NewTracker(counter))
+
+	link.Check()
+
+	if counter.reports != 1 {
+		t.Fatalf("reports = %d, want 1", counter.reports)
+	}
+}
+
+func TestLink_Check_ReportsNothingWhileTheServerIsDown(t *testing.T) {
+	counter := &sessionCounter{}
+	link := shim.NewLink(&server{down: true}, 7, "key", cardlock.NewTracker(counter))
+
+	link.Check()
+
+	if counter.reports != 0 {
+		t.Fatalf("reports = %d, want 0", counter.reports)
 	}
 }
