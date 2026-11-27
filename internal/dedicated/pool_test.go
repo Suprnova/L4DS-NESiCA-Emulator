@@ -125,22 +125,59 @@ func TestPoll_RoomServerInGame_StartsTheNextSpare(t *testing.T) {
 	}
 }
 
-func TestPoll_EmptyRoom_StopsItsServerAfterTheGrace(t *testing.T) {
-	h := newHarness(1, 4)
+// emptyRoom hands the ready server on 27020 to a room, fills it, and empties it again.
+func (h *harness) emptyRoom() netip.AddrPort {
 	h.pool.poll()
 	h.ready(27020)
 	h.after(pollInterval)
 	room, _ := h.pool.Host()
-	h.statuses[27020] = Status{Map: "c1m1_hotel", Humans: 2}
+	h.statuses[27020] = Status{Map: "c9m1_alleys", Humans: 2}
 	h.after(pollInterval)
-	h.statuses[27020] = Status{Map: "c1m1_hotel"}
+	h.statuses[27020] = Status{Map: "c9m1_alleys"}
 	h.after(pollInterval)
+	return room
+}
 
-	stillUp := !h.procs[27020].killed
+func TestPoll_EmptyRoom_KeepsItsRoomThroughTheGrace(t *testing.T) {
+	h := newHarness(1, 4)
+	room := h.emptyRoom()
+
+	h.after(emptyGrace - pollInterval)
+
+	if !h.pool.Hosting(room) {
+		t.Fatal("room lost before the grace ran out")
+	}
+}
+
+func TestPoll_EmptyRoom_ReturnsItsServerToThePoolAfterTheGrace(t *testing.T) {
+	h := newHarness(1, 4)
+	room := h.emptyRoom()
 	h.after(emptyGrace)
+	hosting := h.pool.Hosting(room)
 
-	if !stillUp || !h.procs[27020].killed || h.pool.Hosting(room) {
-		t.Fatalf("killed before grace = %v, after = %v, Hosting = %v", !stillUp, h.procs[27020].killed, h.pool.Hosting(room))
+	got, ok := h.pool.Host()
+
+	if h.procs[27020].killed || hosting {
+		t.Fatalf("killed = %v, Hosting = %v", h.procs[27020].killed, hosting)
+	}
+	if !ok || got != room {
+		t.Fatalf("Host() = %v, %v; want the returned %v", got, ok, room)
+	}
+}
+
+func TestPoll_RoomsInTurn_ShareTwoServers(t *testing.T) {
+	h := newHarness(1, 4)
+	h.emptyRoom()
+	h.ready(27021)
+	h.after(emptyGrace)
+	first := h.procs[27020]
+	next, _ := h.pool.Host()
+	h.statuses[next.Port()] = Status{Map: "c1m1_hotel", Humans: 1}
+
+	h.after(pollInterval)
+
+	if len(h.procs) != 2 || h.procs[27020] != first {
+		t.Fatalf("started %d servers, 27020 restarted = %v; want the same two", len(h.procs), h.procs[27020] != first)
 	}
 }
 

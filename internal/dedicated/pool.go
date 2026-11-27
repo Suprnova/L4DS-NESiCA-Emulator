@@ -1,6 +1,6 @@
 // Package dedicated runs the dedicated game servers that host national rooms. A [Pool] keeps a
-// spare server ready, hands it to each new room, and stops a room's server once its players
-// have left.
+// spare server ready, hands it to each new room, and takes a room's server back as a spare once
+// its players have left.
 package dedicated
 
 import (
@@ -25,7 +25,8 @@ const (
 	// reservation changes map first, which takes about a minute.
 	joinTimeout = 3 * time.Minute
 
-	// emptyGrace is how long a room's server keeps running once its last player has left.
+	// emptyGrace is how long a room's server keeps its room once its last player has left, so a
+	// player who dropped can rejoin.
 	emptyGrace = 30 * time.Second
 )
 
@@ -223,7 +224,8 @@ func (p *Pool) update(s *server, status Status, err error, now time.Time) {
 			}
 		}
 		if !s.emptySince.IsZero() && now.Sub(s.emptySince) >= emptyGrace {
-			p.stop(s, "its room is empty")
+			s.state, s.since, s.emptySince = idle, now, time.Time{}
+			slog.Info("dedicated server back in the pool", "port", s.port, "reason", "its room is empty")
 		}
 	}
 }
