@@ -80,6 +80,18 @@ func TestHandler_Result_AddsTheChapterToThePlayersTotals(t *testing.T) {
 	}
 }
 
+func TestHandler_Close_AddsTheConvertedSVPToThePlayersZG(t *testing.T) {
+	server, s := newServer(t)
+	player, _ := s.Register("7020392000000001", "Survivor", 0, 1)
+
+	got := postTo(server, "/close", fmt.Sprintf("ex_svp=1600&zet=3200&player_id=%d&force_exit=0&tutorial=0", player.ID))
+
+	updated, _ := s.Player(player.ID)
+	if got != "1\n1\n0\n" || updated.Zet != 3200 {
+		t.Fatalf("body = %q, zet = %d", got, updated.Zet)
+	}
+}
+
 func TestHandler_Result_KeepsTheClassesTheGameReports(t *testing.T) {
 	server, s := newServer(t)
 	player, _ := s.Register("7020392000000001", "Survivor", 0, 1)

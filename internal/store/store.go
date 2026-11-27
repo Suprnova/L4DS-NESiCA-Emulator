@@ -374,6 +374,13 @@ func (s *Store) Player(id int64) (Player, error) {
 	return player, err
 }
 
+// AddZet adds zet to the player's ZG, or takes it off when it is negative. An unknown player
+// changes nothing.
+func (s *Store) AddZet(playerID, zet int64) error {
+	_, err := s.db.Exec(`UPDATE players SET zet = zet + ? WHERE id = ?`, zet, playerID)
+	return err
+}
+
 // RecordResult stores a finished chapter, adds it to the player's totals, and adds the chapter
 // to their cleared chapters when it was cleared.
 func (s *Store) RecordResult(playerID int64, result Result) error {

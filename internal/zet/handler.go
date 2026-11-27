@@ -69,7 +69,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /chapter_start", stub("play log: mode, rule, stage, chapter, difficulty, svp"))
 	mux.HandleFunc("POST /chapter_end", stub("play log: mode, rule, stage, chapter, difficulty, svp"))
 	mux.HandleFunc("POST /result", s.result)
-	mux.HandleFunc("POST /close", stub("ex_svp and zet (leftover SVP converted to ZG), reply's info lines"))
+	mux.HandleFunc("POST /close", s.closeGame)
 	mux.HandleFunc("POST /svp", svp)
 	mux.HandleFunc("POST /stages", s.stageList)
 	mux.HandleFunc("POST /versus", s.versusList)
@@ -223,6 +223,23 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write([]byte(strings.Join(resultLines(prizes, rewards), "\n") + "\n"))
+}
+
+// closeGame ends a game session, adding zet to the player's ZG: the SVP left (ex_svp) the game
+// converted on quitting from the mode select, at twice the SVP and at most 19,998 ZG, or 0 on free
+// play (client.dll 0x102c9e30, ZgScaleDataTable's TerminateScaleData). It answers with a success
+// header and none of the reply's info lines.
+func (s *Server) closeGame(w http.ResponseWriter, r *http.Request) {
+	playerID, zet := formInt(r, "player_id"), formInt(r, "zet")
+	if zet > 0 && !guest(playerID) {
+		if err := s.store.AddZet(playerID, zet); err != nil {
+			slog.Error("add converted SVP", "player", playerID, "error", err)
+		} else {
+			slog.Info("converted SVP added", "player", playerID, "svp", formInt(r, "ex_svp"), "zet", zet)
+		}
+	}
+	slog.Info("stub reply", "path", r.URL.Path, "ignored", "reply's info lines")
+	w.Write([]byte(successHeader))
 }
 
 // leaveRoom tells the matching master that a player left a room, and answers with a success
